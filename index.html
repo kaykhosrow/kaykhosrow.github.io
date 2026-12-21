@@ -591,6 +591,10 @@
       .chess-bctrl.active { border-color: rgba(0,0,0,0.5); }
       /* Previous / next game buttons, above the board's top right square and spanning its width */
       .chess-game-btns { position: absolute; top: -52px; right: 0; width: 12.5%; display: flex; justify-content: space-between; }
+      /* Row below the board: result hidden, date and ratings on the left, playback on the right */
+      #chessResult { display: none; }
+      #chessMeta { margin-right: 8px; }
+      .chess-nav-btns { margin-left: auto; }
       /* No outlines on the chess controls (delete these four lines to bring them back) */
       .chess-ctrl-bar .chess-game-info, .chess-ctrl-bar .chess-bctrl, .chess-game-btns .chess-bctrl { border-color: transparent; }
       .chess-ctrl-bar .chess-bctrl, .chess-game-btns .chess-bctrl { opacity: 0.65; transition: opacity 0.4s ease; }
@@ -1076,8 +1080,8 @@ dxe5 16. dxe5 Bb7 17. Rh3 Rfd8 18. Nxh5+ $3 gxh5 19. Rg3+ Kh8 20. Qh6 f5 21.
 exf6 $1 Qf7 22. Rg7 Qxg7 23. Qxg7# 1-0
 `;
 
-            /* ── Games cycled by the two buttons above the board, in order (add more here) ── */
-            var GAMES = [DEFAULT_PGN, PGN_2];
+            /* ── Games cycled by the two buttons above the board, newest first; the first one shows on load ── */
+            var GAMES = [PGN_2, DEFAULT_PGN];
 
             /* ── NAG catalogue ── */
             var NAG = {
@@ -1850,17 +1854,17 @@ exf6 $1 Qf7 22. Rg7 Qxg7 23. Qxg7# 1-0
               return from;
             }
 
-            /* Fade a box's old text out, then its new text in (the outline stays put) */
+            /* Fade a box's old contents out (text and colour dot), then the new ones in */
             function fadeText(el,oldHTML) {
               var newHTML=el.innerHTML;
               if(!el.animate)return;
               clearTimeout(el._fadeTimer);
               el.getAnimations().forEach(function(a){a.cancel();});
               el.innerHTML=oldHTML;
-              var out=el.animate([{},{color:'transparent'}],{duration:200,easing:'ease-in',fill:'forwards'});
+              var out=el.animate([{},{opacity:0}],{duration:200,easing:'ease-in',fill:'forwards'});
               el._fadeTimer=setTimeout(function(){
                 el.innerHTML=newHTML;
-                el.animate([{color:'transparent'},{}],{duration:400,easing:'ease-out'});
+                el.animate([{opacity:0},{}],{duration:400,easing:'ease-out'});
                 out.cancel();
               },200);
             }
@@ -1959,7 +1963,7 @@ exf6 $1 Qf7 22. Rg7 Qxg7 23. Qxg7# 1-0
               if(e.key==='End'){e.preventDefault();stopPlay();if(currentMove<allMoves.length-1)goTo(allMoves.length-1);}
             });
 
-            loadPGN(DEFAULT_PGN);
+            loadPGN(GAMES[0]);
 
           })();
           </script>
