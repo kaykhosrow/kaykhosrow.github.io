@@ -589,6 +589,13 @@
       .chess-bctrl { width: 32px; height: 32px; line-height: 32px; box-sizing: border-box; border-radius: 4px; border: 2px solid rgba(0,0,0,0.25); background: transparent; color: rgb(var(--black)); cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 0.88rem; flex-shrink: 0; transition: border-color 0.15s; }
       .chess-bctrl:hover { border-color: rgba(0,0,0,0.5); }
       .chess-bctrl.active { border-color: rgba(0,0,0,0.5); }
+      /* Previous / next game buttons, above the board's top right square and spanning its width */
+      .chess-game-btns { position: absolute; top: -52px; right: 0; width: 12.5%; display: flex; justify-content: space-between; }
+      /* No outlines on the chess controls (delete these four lines to bring them back) */
+      .chess-ctrl-bar .chess-game-info, .chess-ctrl-bar .chess-bctrl, .chess-game-btns .chess-bctrl { border-color: transparent; }
+      .chess-ctrl-bar .chess-bctrl, .chess-game-btns .chess-bctrl { opacity: 0.65; transition: opacity 0.4s ease; }
+      .chess-game-btns .chess-bctrl { opacity: 0.85; }
+      .chess-ctrl-bar .chess-bctrl:hover, .chess-ctrl-bar .chess-bctrl.active, .chess-game-btns .chess-bctrl:hover { opacity: 1; }
       
       
       .chess-bctrl-sep { width: 1px; height: 18px; background: rgba(0,0,0,0.15); margin: 0 2px; flex-shrink: 0; }
@@ -985,6 +992,10 @@
                   <div style="position:relative;flex:1;" id="chessBoardWrap">
                     <div class="chess-board-bg"></div>
                     <div class="chess-board" id="chessBoard"></div>
+                    <div class="chess-game-btns">
+                      <button type="button" class="chess-bctrl" id="chessGamePrev" aria-label="Previous game"><i class="ph ph-arrow-left"></i></button>
+                      <button type="button" class="chess-bctrl" id="chessGameNext" aria-label="Next game"><i class="ph ph-arrow-right"></i></button>
+                    </div>
                   </div>
                 </div>
                 <div class="chess-coord-row" id="chessCoordRow">
@@ -1046,6 +1057,27 @@ Kxe7 17. Re1+ $1 {[%c_effect
 e1;square;e1;type;GreatFind;size;100%;animated;true;persistent;true]} 17...
 Kd7 18. Qxf8 Be6 19. Nxe6 fxe6 20. Ne4 Nd5 21. Nc5+ Kc7 22. Nxe6+ 1-0
 `;
+
+            var PGN_2 = `[Event "Live Chess"]
+[Site "Chess.com"]
+[Date "2026.12.21"]
+[Round "-"]
+[White "NaturalRate"]
+[Black "Ahmedrashad49"]
+[Result "1-0"]
+[TimeControl "600"]
+[WhiteElo "2101"]
+[BlackElo "2041"]
+[Termination "NaturalRate won by checkmate"]
+
+1. e4 Nf6 2. Nc3 d6 3. d4 g6 4. Bg5 Bg7 5. Qd2 Nc6 6. Nf3 O-O 7. Bh6 a6 8. Bxg7
+Kxg7 9. h4 h5 10. Qg5 b5 11. Bd3 b4 12. Nd5 Nh7 13. Qe3 e6 14. Nf4 Qe7 15. e5 $1
+dxe5 16. dxe5 Bb7 17. Rh3 Rfd8 18. Nxh5+ $3 gxh5 19. Rg3+ Kh8 20. Qh6 f5 21.
+exf6 $1 Qf7 22. Rg7 Qxg7 23. Qxg7# 1-0
+`;
+
+            /* ── Games cycled by the two buttons above the board, in order (add more here) ── */
+            var GAMES = [DEFAULT_PGN, PGN_2];
 
             /* ── NAG catalogue ── */
             var NAG = {
@@ -1796,6 +1828,94 @@ Kd7 18. Qxf8 Be6 19. Nxe6 fxe6 20. Ne4 Nd5 21. Nc5+ Kc7 22. Nxe6+ 1-0
                 goTo(currentMove+1);
               },900);
             }
+
+            /* ── Switch game: every piece slides back to its starting square ── */
+            var gameIdx=0;
+
+            /* Follow each piece through the moves played so far.
+               Returns {current square: starting square}. */
+            function pieceOrigins() {
+              var from={};
+              'abcdefgh'.split('').forEach(function(f){
+                ['1','2','7','8'].forEach(function(r){from[f+r]=f+r;});
+              });
+              function shift(a,b){from[b]=from[a];delete from[a];}
+              for(var i=0;i<=currentMove;i++){
+                var m=allMoves[i],rank=m.from[1];
+                if(m.flags.indexOf('e')!==-1)delete from[m.to[0]+rank];
+                shift(m.from,m.to);
+                if(m.flags.indexOf('k')!==-1)shift('h'+rank,'f'+rank);
+                if(m.flags.indexOf('q')!==-1)shift('a'+rank,'d'+rank);
+              }
+              return from;
+            }
+
+            /* Fade a box's old text out, then its new text in (the outline stays put) */
+            function fadeText(el,oldHTML) {
+              var newHTML=el.innerHTML;
+              if(!el.animate)return;
+              clearTimeout(el._fadeTimer);
+              el.getAnimations().forEach(function(a){a.cancel();});
+              el.innerHTML=oldHTML;
+              var out=el.animate([{},{color:'transparent'}],{duration:200,easing:'ease-in',fill:'forwards'});
+              el._fadeTimer=setTimeout(function(){
+                el.innerHTML=newHTML;
+                el.animate([{color:'transparent'},{}],{duration:400,easing:'ease-out'});
+                out.cancel();
+              },200);
+            }
+
+            function switchGame(dir) {
+              stopPlay();
+              clearAnim();
+
+              /* Where every piece is now, keyed by its starting square */
+              var origins=pieceOrigins(),starts={};
+              Object.keys(origins).forEach(function(sq){
+                var el=getSquareEl(sq),img=el&&el.querySelector('img');
+                if(img)starts[origins[sq]]={src:img.src,rect:el.getBoundingClientRect()};
+              });
+
+              /* Fade badges out; dropping the ids stops loadPGN removing them at once */
+              fadeBadge(); fadeMoveAnnotation(); removeMoveHighlight();
+              ['chessLoserHl','chessLoserBadge','chessWinnerHl','chessWinnerBadge',
+               'chessMoveAnnotHl','chessMoveAnnotBadge'].forEach(function(id){
+                var el=document.getElementById(id); if(el)el.removeAttribute('id');
+              });
+
+              /* Load the next game, keeping the board flipped if the visitor flipped it */
+              var userFlip=flipped!==(gameResult==='0-1');
+              gameIdx=(gameIdx+dir+GAMES.length)%GAMES.length;
+              var boxes=['chessMeta','chessResult','chessEloW','chessEloB'].map(function(id){
+                var el=document.getElementById(id); return {el:el,old:el.innerHTML};
+              });
+              loadPGN(GAMES[gameIdx]);
+              boxes.forEach(function(b){fadeText(b.el,b.old);});
+              if(userFlip)flipped=!flipped;
+              renderBoard(new Chess().board());
+
+
+              'abcdefgh'.split('').forEach(function(f){
+                ['1','2','7','8'].forEach(function(r){
+                  var home=f+r,el=getSquareEl(home),img=el.querySelector('img');
+                  var s=starts[home],to=el.getBoundingClientRect();
+                  if(!s){
+                    /* captured earlier — fade back in at home */
+                    img.style.opacity='0';
+                    requestAnimationFrame(function(){requestAnimationFrame(function(){
+                      img.style.transition='opacity 0.38s ease';
+                      img.style.opacity='1';
+                    });});
+                  }else if(Math.abs(s.rect.left-to.left)>1||Math.abs(s.rect.top-to.top)>1){
+                    img.style.opacity='0';
+                    revealAfter([home],spawnGhost(s.src,s.rect,to));
+                  }
+                });
+              });
+            }
+
+            document.getElementById('chessGamePrev').addEventListener('click',function(){switchGame(-1);});
+            document.getElementById('chessGameNext').addEventListener('click',function(){switchGame(1);});
 
             document.getElementById('chessFirst').addEventListener('click',function(){stopPlay();goTo(-1);});
             document.getElementById('chessPrev').addEventListener('click',function(){stopPlay();goTo(currentMove-1);});
